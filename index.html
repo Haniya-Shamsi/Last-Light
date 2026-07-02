@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>LAST LIGHT</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#05070a;font-family:"Courier New",monospace;color:#cdd6e0;touch-action:none;}
+  #game{position:fixed;inset:0;width:100%;height:100%;}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+
+  /* HUD */
+  #hud{position:absolute;inset:0;pointer-events:none;z-index:5;}
+  #objective{position:absolute;top:max(14px,env(safe-area-inset-top));left:14px;right:14px;
+    font-size:13px;letter-spacing:.5px;color:#9fb0c4;text-shadow:0 1px 4px #000;line-height:1.4;}
+  #objective b{color:#e8eef6;}
+  #prompt{position:absolute;left:50%;bottom:34%;transform:translateX(-50%);
+    background:rgba(8,12,18,.72);border:1px solid #2a3a4d;padding:9px 16px;border-radius:8px;
+    font-size:14px;color:#dfe8f2;letter-spacing:.5px;display:none;text-align:center;text-shadow:0 1px 2px #000;}
+  #healthwrap{position:absolute;left:14px;bottom:max(120px,calc(96px + env(safe-area-inset-bottom)));width:150px;display:none;}
+  #healthwrap .lbl{font-size:10px;color:#c47;letter-spacing:2px;margin-bottom:3px;}
+  #healthbar{height:8px;background:#1a0d12;border:1px solid #4a1f29;border-radius:4px;overflow:hidden;}
+  #healthfill{height:100%;width:100%;background:linear-gradient(90deg,#7a1d2a,#d6394e);transition:width .15s;}
+  #flash{position:absolute;inset:0;background:#b01030;opacity:0;pointer-events:none;mix-blend-mode:screen;}
+  #inv{position:absolute;top:max(58px,calc(env(safe-area-inset-top) + 44px));right:14px;text-align:right;font-size:11px;color:#8fb;line-height:1.6;text-shadow:0 1px 3px #000;}
+
+  /* touch controls */
+  .ctrl{pointer-events:auto;}
+  #stick{position:absolute;left:max(22px,env(safe-area-inset-left));bottom:max(28px,env(safe-area-inset-bottom));
+    width:130px;height:130px;border-radius:50%;background:rgba(20,28,38,.35);border:1px solid #2c3c4e;}
+  #nub{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;
+    background:rgba(120,150,180,.4);border:1px solid #4a6178;}
+  .btn{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:rgba(20,28,38,.55);border:1px solid #38506a;color:#cfe0f2;font-size:12px;
+    letter-spacing:1px;text-align:center;line-height:1.1;}
+  #bUse{right:max(24px,env(safe-area-inset-right));bottom:max(118px,calc(env(safe-area-inset-bottom) + 90px));width:84px;height:84px;font-size:13px;}
+  #bAtk{right:max(120px,calc(env(safe-area-inset-right) + 96px));bottom:max(40px,calc(env(safe-area-inset-bottom) + 12px));width:78px;height:78px;display:none;background:rgba(60,18,26,.6);border-color:#7a2230;color:#ffd9de;}
+  #bLight{right:max(24px,env(safe-area-inset-right));bottom:max(40px,calc(env(safe-area-inset-bottom) + 12px));width:64px;height:64px;font-size:11px;}
+  .btn:active{background:rgba(70,100,130,.6);}
+
+  /* overlays */
+  .overlay{position:absolute;inset:0;z-index:20;display:none;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:26px;
+    background:radial-gradient(circle at 50% 40%,rgba(10,16,24,.82),rgba(3,5,8,.97));}
+  .overlay.show{display:flex;}
+  h1{font-size:clamp(40px,11vw,82px);letter-spacing:8px;color:#e9f1fb;font-weight:bold;
+    text-shadow:0 0 24px rgba(120,170,220,.35);margin-bottom:6px;}
+  .tag{color:#7d93ab;letter-spacing:3px;font-size:13px;margin-bottom:30px;}
+  .story{max-width:520px;color:#aebccc;font-size:14px;line-height:1.7;margin-bottom:26px;}
+  .story span{color:#cfe6ff;}
+  button.big{pointer-events:auto;background:#16202c;border:1px solid #3b556f;color:#e7f0fa;
+    padding:14px 34px;font-size:15px;letter-spacing:3px;border-radius:8px;font-family:inherit;cursor:pointer;}
+  button.big:active{background:#22354a;}
+  .ctrlhint{margin-top:22px;color:#5f7388;font-size:11px;line-height:1.7;letter-spacing:1px;}
+
+  /* clue reader */
+  #reader .panel{max-width:520px;width:100%;background:linear-gradient(180deg,#171b14,#0f120c);
+    border:1px solid #4a4530;border-radius:10px;padding:26px 24px;box-shadow:0 18px 60px rgba(0,0,0,.7);}
+  #reader.terminal .panel{background:#03110a;border-color:#0c5;box-shadow:0 0 40px rgba(0,255,120,.12);}
+  #rTitle{font-size:18px;letter-spacing:2px;color:#e7dcb0;margin-bottom:4px;}
+  #reader.terminal #rTitle{color:#4dff9a;}
+  #rAuthor{font-size:11px;color:#9a8e63;letter-spacing:2px;margin-bottom:18px;}
+  #reader.terminal #rAuthor{color:#2fae6a;}
+  #rBody{font-size:15px;line-height:1.9;color:#d8cda0;min-height:120px;white-space:pre-wrap;}
+  #reader.terminal #rBody{color:#86ffb9;text-shadow:0 0 6px rgba(0,255,120,.4);}
+  #rImg{display:none;margin:14px auto 4px;border:1px solid #0c5;}
+  #rFoot{margin-top:20px;display:flex;justify-content:space-between;align-items:center;}
+  #rPage{font-size:11px;color:#8a7f56;letter-spacing:1px;}
+  .rbtn{pointer-events:auto;background:#2a2818;border:1px solid #5a5230;color:#e7dcb0;
+    padding:9px 18px;font-size:13px;letter-spacing:2px;border-radius:6px;font-family:inherit;cursor:pointer;}
+  #reader.terminal .rbtn{background:#06291a;border-color:#0a6;color:#7dffb0;}
+  #endTitle{color:#cfe6ff;}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div id="objective"></div>
+    <div id="inv"></div>
+    <div id="prompt"></div>
+    <div id="healthwrap"><div class="lbl">VITALS</div><div id="healthbar"><div id="healthfill"></div></div></div>
+    <div id="flash"></div>
+
+    <div id="stick" class="ctrl"><div id="nub"></div></div>
+    <div id="bUse" class="btn ctrl">USE</div>
+    <div id="bAtk" class="btn ctrl">SWING</div>
+    <div id="bLight" class="btn ctrl">LIGHT</div>
+  </div>
+
+  <!-- Title -->
+  <div id="title" class="overlay show">
+    <h1>LAST LIGHT</h1>
+    <div class="tag">— THE COLD CAME FIRST —</div>
+    <div class="story">
+      You are the <span>last one left</span>. Everyone is gone.<br>
+      You walk the frozen town searching for them — and something
+      keeps moving at the edge of your light. Find the clues.
+      Learn what happened. Then survive long enough to escape.
+    </div>
+    <button class="big" id="startBtn">BEGIN</button>
+    <div class="ctrlhint">
+      LEFT STICK move &nbsp;•&nbsp; DRAG RIGHT to look<br>
+      USE to read / pick up &nbsp;•&nbsp; LIGHT toggles flashlight<br>
+      <i>Keyboard: WASD move, mouse-drag look, E use, F light, Space swing</i>
+    </div>
+  </div>
+
+  <!-- Clue reader -->
+  <div id="reader" class="overlay">
+    <div class="panel" style="position:relative">
+      <button class="rbtn" id="rClose" style="position:absolute;top:8px;right:8px;padding:7px 12px;font-size:12px">CLOSE &#10005;</button>
+      <div id="rTitle"></div>
+      <div id="rAuthor"></div>
+      <canvas id="rImg" width="180" height="180"></canvas>
+      <div id="rBody"></div>
+      <div id="rFoot">
+        <span id="rPage"></span>
+        <button class="rbtn" id="rBtn">NEXT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- End screens -->
+  <div id="end" class="overlay">
+    <h1 id="endTitle">LAST LIGHT</h1>
+    <div class="tag" id="endTag"></div>
+    <div class="story" id="endStory"></div>
+    <button class="big" id="endBtn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+const TAU=Math.PI*2;
+const cvs=document.getElementById('c'), ctx=cvs.getContext('2d');
+let W=0,H=0,RAYS=0,colW=0;
+function resize(){
+  const dpr=1; // render low-res for performance, CSS stretches
+  const targetW=Math.min(window.innerWidth,560);
+  const scale=targetW/window.innerWidth;
+  W=Math.round(window.innerWidth*scale);
+  H=Math.round(window.innerHeight*scale);
+  cvs.width=W; cvs.height=H;
+  RAYS=Math.min(W,300); colW=W/RAYS;
+}
+window.addEventListener('resize',resize); resize();
+
+/* ---------- MAPS ---------- */
+const TOWN=[
+"######################",
+"#....................#",
+"#..wwwww...sssssss...#",
+"#..w...w...s.....s...#",
+"#..w...w...s.....s...#",
+"#..ww.ww...s.....s...#",
+"#..........sss.sss...#",
+"#....................#",
+"#....................#",
+"#..o.oo..............#",
+"#..o..o..............#",
+"#..o..o.........r.rr.#",
+"#..o.oo.........r..r.#",
+"#...............r..r.#",
+"#...............rrrr.#",
+"######################"];
+const CAVE=[
+"rrrrrrrrrrrrrrrrrrrrrr",
+"r....................r",
+"r....................r",
+"r...r.........r......r",
+"r.............r......r",
+"r.......r............r",
+"r....................r",
+"r....................r",
+"r........r.......r...r",
+"r....................r",
+"r.....r..............r",
+"r..........r.........r",
+"r..............r.....r",
+"r....................r",
+"r....................r",
+"rrrrrrrrrrrrrrrrrrrrrr"];
+const FACILITY=[
+"######################",
+"#....................#",
+"#....................#",
+"#.....###............#",
+"#...........#........#",
+"#...........#........#",
+"#...........#........#",
+"#..............###...#",
+"#...###..............#",
+"#.........#..........#",
+"#.........#..........#",
+"#.........#....#.....#",
+"#........###...#.....#",
+"#....................#",
+"#....................#",
+"######################"];
+
+/* ---------- TEXTURES (procedural) ---------- */
+function makeTex(draw){const t=document.createElement('canvas');t.width=t.height=64;const x=t.getContext('2d');draw(x);return t;}
+const TEX={};
+TEX.w=makeTex(x=>{x.fillStyle='#5b4632';x.fillRect(0,0,64,64);x.fillStyle='#4a3727';for(let r=0;r<8;r++){x.fillRect(0,r*8+7,64,2);for(let c=0;c<4;c++){const off=r%2?16:0;x.fillRect(c*16+off,r*8,2,8);}}x.fillStyle='rgba(255,255,255,.04)';x.fillRect(0,0,64,3);});
+TEX.s=makeTex(x=>{x.fillStyle='#54585f';x.fillRect(0,0,64,64);x.fillStyle='#454950';for(let r=0;r<4;r++)for(let c=0;c<4;c++){x.fillRect(c*16+1,r*16+1,14,14);}x.fillStyle='rgba(0,0,0,.25)';for(let r=0;r<4;r++)x.fillRect(0,r*16+15,64,1);});
+TEX.o=makeTex(x=>{x.fillStyle='#3d4750';x.fillRect(0,0,64,64);x.fillStyle='#333c44';for(let i=0;i<64;i+=4)x.fillRect(0,i,64,1);x.fillStyle='#586672';x.fillRect(2,2,60,4);x.fillStyle='#2a3138';x.fillRect(28,0,2,64);});
+TEX.r=makeTex(x=>{x.fillStyle='#3a3530';x.fillRect(0,0,64,64);for(let i=0;i<140;i++){const v=40+Math.random()*40|0;x.fillStyle='rgb('+v+','+(v-4)+','+(v-8)+')';x.fillRect(Math.random()*64|0,Math.random()*64|0,3,3);}x.fillStyle='rgba(0,0,0,.3)';x.fillRect(0,30,64,2);});
+TEX['#']=makeTex(x=>{x.fillStyle='#22272d';x.fillRect(0,0,64,64);x.fillStyle='#1a1e23';for(let r=0;r<8;r++)for(let c=0;c<8;c++)if((r+c)%2)x.fillRect(c*8,r*8,8,8);});
+
+/* ---------- SPRITES (procedural) ---------- */
+function makeSprite(w,h,draw){const t=document.createElement('canvas');t.width=w;t.height=h;draw(t.getContext('2d'));return t;}
+const SPR={};
+SPR.zombie=makeSprite(48,80,x=>{
+  x.fillStyle='#4a5a3e';x.beginPath();x.ellipse(24,30,11,20,0,0,TAU);x.fill();      // torso
+  x.fillStyle='#6f8159';x.beginPath();x.arc(24,12,9,0,TAU);x.fill();                 // head
+  x.fillStyle='#566747';x.fillRect(8,28,8,30);x.fillRect(32,26,8,30);               // arms
+  x.fillRect(17,48,7,30);x.fillRect(25,48,7,30);                                     // legs
+  x.fillStyle='#d8ff3a';x.fillRect(20,10,3,3);x.fillRect(26,11,3,3);                 // eyes
+  x.fillStyle='#3a1218';x.fillRect(20,16,8,2);                                       // mouth
+  x.strokeStyle='rgba(0,0,0,.3)';x.lineWidth=1;x.strokeRect(8,28,8,30);
+});
+SPR.claw=makeSprite(64,64,x=>{
+  x.fillStyle='#0c0608';x.fillRect(18,30,28,30);
+  x.strokeStyle='#1a0d10';x.lineWidth=8;x.lineCap='round';
+  const tips=[[16,8],[28,2],[40,2],[52,8],[58,22]];
+  for(const t of tips){x.beginPath();x.moveTo(t[0],t[1]);x.lineTo(30+(t[0]-30)*.3,38);x.stroke();}
+  x.fillStyle='#7a0d1c';for(const t of tips){x.beginPath();x.arc(t[0],t[1],3,0,TAU);x.fill();}
+});
+function obj3(w,h,draw){return makeSprite(w,h,draw);}
+SPR.book=obj3(40,40,x=>{x.fillStyle='#6b2d1f';x.fillRect(8,6,26,30);x.fillStyle='#e8e0c8';x.fillRect(10,8,22,26);x.fillStyle='#caa';for(let i=0;i<6;i++)x.fillRect(12,11+i*4,18,1);x.fillStyle='#caa55a';x.fillRect(8,6,4,30);});
+SPR.note=obj3(40,40,x=>{x.fillStyle='#e9e2cc';x.fillRect(10,6,22,30);x.strokeStyle='#9a9276';x.strokeRect(10,6,22,30);x.fillStyle='#7a715a';for(let i=0;i<7;i++)x.fillRect(13,11+i*3,16,1);});
+SPR.computer=obj3(48,44,x=>{x.fillStyle='#22282e';x.fillRect(8,6,32,24);x.fillStyle='#0a3';x.fillRect(11,9,26,18);x.fillStyle='#4dff9a';x.fillRect(13,12,14,2);x.fillRect(13,16,18,2);x.fillRect(13,20,10,2);x.fillStyle='#1a1e22';x.fillRect(14,30,20,6);});
+SPR.sign=obj3(48,64,x=>{x.fillStyle='#3a2c20';x.fillRect(22,28,4,34);x.fillStyle='#2a1c14';x.fillRect(6,8,36,24);x.strokeStyle='#7a1020';x.lineWidth=2;x.strokeRect(7,9,34,22);x.fillStyle='#c33';x.font='bold 9px monospace';x.fillText('CAPT.',10,20);x.fillText('ZOMBIE',9,29);});
+SPR.pipe=obj3(40,40,x=>{x.fillStyle='#8a909a';x.fillRect(6,18,28,6);x.fillStyle='#5a626c';x.fillRect(6,18,28,2);x.fillStyle='#aab';x.fillRect(6,18,3,6);x.fillRect(31,18,3,6);});
+SPR.blade=obj3(40,40,x=>{x.fillStyle='#cdd6e0';x.beginPath();x.moveTo(10,30);x.lineTo(30,10);x.lineTo(33,13);x.lineTo(13,33);x.closePath();x.fill();x.fillStyle='#3a2a18';x.fillRect(8,28,8,6);});
+SPR.tape=obj3(40,40,x=>{x.strokeStyle='#3a3a3a';x.lineWidth=6;x.beginPath();x.arc(20,20,11,0,TAU);x.stroke();x.fillStyle='#888';x.beginPath();x.arc(20,20,5,0,TAU);x.fill();});
+SPR.bench=obj3(56,48,x=>{x.fillStyle='#4a3f30';x.fillRect(8,22,40,8);x.fillRect(10,30,4,16);x.fillRect(42,30,4,16);x.fillStyle='#8a909a';x.fillRect(14,18,8,4);x.fillStyle='#c33';x.fillRect(28,16,6,6);x.fillStyle='#cdd6e0';x.fillRect(36,17,8,3);});
+SPR.cave=obj3(56,64,x=>{x.fillStyle='#0a0d0a';x.beginPath();x.moveTo(8,60);x.quadraticCurveTo(28,2,48,60);x.closePath();x.fill();x.fillStyle='rgba(80,200,255,.12)';x.beginPath();x.moveTo(16,58);x.quadraticCurveTo(28,18,40,58);x.closePath();x.fill();});
+SPR.exit=obj3(48,72,x=>{x.fillStyle='#cfe8ff';x.globalAlpha=.85;x.fillRect(14,6,20,60);x.globalAlpha=1;x.fillStyle='#fff';x.fillRect(18,10,12,52);x.fillStyle='#9cf';x.fillRect(20,12,8,48);});
+
+/* ---------- GAME STATE ---------- */
+const game={
+  area:'town', map:TOWN,
+  px:10.5, py:13.5, dir:0, pitch:0,
+  light:true, health:100, weapon:false,
+  cluesFound:{book:0,note:0,captain:0,computer:0},
+  clueCount:0, parts:{pipe:0,blade:0,tape:0}, partCount:0,
+  caveUnlocked:false, exitUnlocked:false,
+  objects:[], sprites:[], state:'title',
+  shake:0, hurtCd:0, swingCd:0, apparitionTimer:7, msg:'',
+};
+
+// objects per area: {x,y,type,id,radius,collected}
+function loadArea(name){
+  game.area=name; game.sprites=[];
+  if(name==='town'){
+    game.map=TOWN; game.px=10.5; game.py=13.5; game.dir=-Math.PI/2;
+    game.objects=[
+      {x:5.5,y:3.5,type:'book',id:'book'},
+      {x:14,y:4,type:'note',id:'note'},
+      {x:4.5,y:11,type:'computer',id:'computer'},
+      {x:13.5,y:10.2,type:'sign',id:'captain'},
+      {x:17.5,y:12.5,type:'cave',id:'caveEnter'},
+    ];
+  } else if(name==='cave'){
+    game.map=CAVE; game.px=10.5; game.py=13.5; game.dir=-Math.PI/2;
+    game.objects=[
+      {x:3.5,y:12.5,type:'pipe',id:'pipe'},
+      {x:18.5,y:3.5,type:'blade',id:'blade'},
+      {x:10.5,y:4.5,type:'tape',id:'tape'},
+      {x:16.5,y:11.5,type:'bench',id:'bench'},
+      {x:10.5,y:1.5,type:'exit',id:'caveExit'},
+    ];
+  } else if(name==='facility'){
+    game.map=FACILITY; game.px=2.5; game.py=13.5; game.dir=0;
+    game.objects=[{x:19.5,y:1.5,type:'exit',id:'escape'}];
+    game.health=100;
+    const spots=[[10,2],[16,4],[3,6],[13,8],[18,9],[7,10],[14,13]];
+    for(const s of spots) game.objects.push({x:s[0]+.5,y:s[1]+.5,type:'zombie',hp:3,id:'z'+s[0]+s[1]});
+  }
+  setObjective();
+}
+
+function cell(mx,my){
+  if(my<0||my>=game.map.length) return '#';
+  const row=game.map[my]; if(mx<0||mx>=row.length) return '#';
+  let ch=row[mx];
+  if(ch==='.') return null;
+  // cave entrance tile in town stays solid until unlocked
+  return ch;
+}
+function solid(x,y){
+  const c=cell(x|0,y|0);
+  if(c===null) return false;
+  return true;
+}
+
+/* ---------- INPUT ---------- */
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true; if(e.key==='e')doUse(); if(e.key.toLowerCase()==='f')toggleLight(); if(e.key===' ')doSwing();});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+// mouse look (desktop)
+let mDown=false,mlx=0;
+cvs.addEventListener('mousedown',e=>{mDown=true;mlx=e.clientX;});
+addEventListener('mouseup',()=>mDown=false);
+addEventListener('mousemove',e=>{if(mDown){game.dir+=(e.clientX-mlx)*0.004;mlx=e.clientX;}});
+
+// touch: left stick + right look
+const stick=document.getElementById('stick'), nub=document.getElementById('nub');
+let stickId=null, stickX=0, stickY=0, sCX=0, sCY=0;
+let lookId=null, lookLX=0;
+function tp(e){return e.touches?Array.from(e.changedTouches):[e];}
+stick.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];stickId=t.identifier;const r=stick.getBoundingClientRect();sCX=r.left+r.width/2;sCY=r.top+r.height/2;updateStick(t);},{passive:false});
+document.addEventListener('touchmove',e=>{
+  for(const t of e.changedTouches){
+    if(t.identifier===stickId){e.preventDefault();updateStick(t);}
+    else if(t.identifier===lookId){game.dir+=(t.clientX-lookLX)*0.006;lookLX=t.clientX;}
+  }
+},{passive:false});
+document.addEventListener('touchend',e=>{
+  for(const t of e.changedTouches){
+    if(t.identifier===stickId){stickId=null;stickX=0;stickY=0;nub.style.left='35px';nub.style.top='35px';}
+    if(t.identifier===lookId){lookId=null;}
+  }
+});
+function updateStick(t){
+  let dx=t.clientX-sCX, dy=t.clientY-sCY;
+  const m=Math.hypot(dx,dy), max=48;
+  if(m>max){dx=dx/m*max;dy=dy/m*max;}
+  nub.style.left=(35+dx)+'px'; nub.style.top=(35+dy)+'px';
+  stickX=dx/max; stickY=dy/max;
+}
+// right side = look (anywhere not on a control)
+document.getElementById('game').addEventListener('touchstart',e=>{
+  for(const t of e.changedTouches){
+    const x=t.clientX;
+    if(x>window.innerWidth*0.45 && lookId===null && stickId!==t.identifier){
+      const el=document.elementFromPoint(t.clientX,t.clientY);
+      if(el && el.classList.contains('btn')) continue;
+      lookId=t.identifier; lookLX=t.clientX;
+    }
+  }
+},{passive:true});
+
+document.getElementById('bUse').addEventListener('touchstart',e=>{e.preventDefault();doUse();},{passive:false});
+document.getElementById('bAtk').addEventListener('touchstart',e=>{e.preventDefault();doSwing();},{passive:false});
+document.getElementById('bLight').addEventListener('touchstart',e=>{e.preventDefault();toggleLight();},{passive:false});
+document.getElementById('bUse').addEventListener('click',doUse);
+document.getElementById('bAtk').addEventListener('click',doSwing);
+document.getElementById('bLight').addEventListener('click',toggleLight);
+
+/* ---------- AUDIO (procedural, no files) ---------- */
+let AC=null,wind=null;
+function initAudio(){
+  if(AC) return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    const buf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*0.5;
+    const src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
+    const filt=AC.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=420;
+    const g=AC.createGain(); g.gain.value=0.07;
+    src.connect(filt).connect(g).connect(AC.destination); src.start();
+    wind=g;
+  }catch(e){}
+}
+function tone(freq,dur,type,vol){
+  if(!AC) return;
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.value=vol||0.2; g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+dur);
+  o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime+dur);
+}
+function sting(){ if(!AC)return; tone(90,0.5,'sawtooth',0.25); tone(140,0.3,'square',0.12);
+  // noise burst
+  const b=AC.createBuffer(1,AC.sampleRate*0.3,AC.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+  const s=AC.createBufferSource();s.buffer=b;const g=AC.createGain();g.gain.value=0.2;s.connect(g).connect(AC.destination);s.start();
+}
+function groan(){ tone(70+Math.random()*30,0.6,'sawtooth',0.12); }
+function pickupSnd(){ tone(520,0.08,'square',0.15); tone(780,0.1,'square',0.12); }
+function footstep(){ if(!AC)return;
+  const b=AC.createBuffer(1,(AC.sampleRate*0.12)|0,AC.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+  const s=AC.createBufferSource();s.buffer=b;
+  const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=850+Math.random()*350;
+  const g=AC.createGain();g.gain.value=0.13;
+  s.connect(f).connect(g).connect(AC.destination);s.start();
+}
+// iOS/Safari: audio must (re)start from a user gesture — hook every input
+['touchstart','mousedown','keydown','click'].forEach(ev=>document.addEventListener(ev,function(){
+  if(!AC) initAudio();
+  if(AC && AC.state==='suspended') AC.resume();
+},{passive:true}));
+
+/* ---------- ACTIONS ---------- */
+function toggleLight(){ initAudio(); game.light=!game.light; tone(game.light?600:200,0.05,'square',0.1); }
+
+function nearestObj(maxd){
+  let best=null,bd=maxd;
+  for(const o of game.objects){
+    if(o.collected) continue;
+    if(o.type==='zombie') continue;
+    const d=Math.hypot(o.x-game.px,o.y-game.py);
+    if(d<bd){bd=d;best=o;}
+  }
+  return best;
+}
+
+function doUse(){
+  initAudio();
+  if(game.state!=='play') return;
+  const o=nearestObj(1.3);
+  if(!o) return;
+  switch(o.id){
+    case 'book': openReader('book'); markClue('book',o); break;
+    case 'note': openReader('note'); markClue('note',o); break;
+    case 'captain': openReader('captain'); markClue('captain',o); break;
+    case 'computer': openReader('computer'); markClue('computer',o); break;
+    case 'caveEnter':
+      if(game.caveUnlocked){ loadArea('cave'); flashMsg(''); }
+      else flashMsg('The cave is sealed by ice. Find every clue first.');
+      break;
+    case 'pipe': case 'blade': case 'tape':
+      o.collected=true; game.parts[o.id]=1; game.partCount++; pickupSnd(); updateInv(); setObjective(); break;
+    case 'bench':
+      if(game.partCount>=3 && !game.weapon){
+        game.weapon=true; game.exitUnlocked=true; pickupSnd(); tone(300,0.4,'sawtooth',0.2);
+        flashMsg('You bind pipe, blade and tape into a SPIKED BLUDGEON. The tunnel north is open.');
+        updateInv(); setObjective();
+      } else if(game.weapon){ flashMsg('Weapon already built. Head north.'); }
+      else { flashMsg('You need all 3 parts: pipe, blade, tape.'); }
+      break;
+    case 'caveExit':
+      if(game.exitUnlocked){ loadArea('facility'); document.getElementById('bAtk').style.display='flex'; document.getElementById('healthwrap').style.display='block'; }
+      else flashMsg('Build a weapon at the bench before going deeper.');
+      break;
+    case 'escape':
+      win(); break;
+  }
+}
+
+function markClue(id,o){
+  if(!game.cluesFound[id]){ game.cluesFound[id]=1; game.clueCount++; o.collected=true; updateInv(); }
+  if(game.clueCount>=4){ game.caveUnlocked=true; }
+}
+
+function doSwing(){
+  if(game.state!=='play'||!game.weapon||game.swingCd>0) return;
+  game.swingCd=0.45; tone(180,0.12,'square',0.18);
+  for(const o of game.objects){
+    if(o.type!=='zombie'||o.collected) continue;
+    const dx=o.x-game.px, dy=o.y-game.py, d=Math.hypot(dx,dy);
+    if(d<1.6){
+      // facing check
+      const ang=Math.atan2(dy,dx), diff=Math.abs(((ang-game.dir+Math.PI*3)%TAU)-Math.PI);
+      if(diff<0.9){ o.hp--; o.hurt=0.2; if(o.hp<=0){o.collected=true; groan(); tone(60,0.4,'sawtooth',0.18);} }
+    }
+  }
+}
+
+/* ---------- READER ---------- */
+const CLUES={
+  book:{title:'HUMANS GONE, ZOMBIES ALIVE',author:'by Dorf Adward',terminal:false,pages:[
+    "Day 1. The cold arrived before they did. The kind of cold that gets into the walls and waits.",
+    "Day 4. People stopped answering their doors. We told ourselves they had simply left town.",
+    "Day 9. They had not left. They had changed. Pale, slow, hungry — but always coming.",
+    "If you are reading this, you are the last warm thing for miles. Do not stop moving."
+  ]},
+  note:{title:'A HANDWRITTEN NOTE',author:'found in the mansion',terminal:false,pages:[
+    "We are haunted with zombies.\n\nWe do not know what to do.\n\nSoon... we will be zombies too.  \uD83E\uDDDF\u200D\u2640\uFE0F"
+  ]},
+  captain:{title:'CARVED INTO THE SIGN',author:'signed: CAPTAIN ZOMBIE',terminal:false,pages:[
+    "I AM CAPTAIN ZOMBIE.\n\nI am in control of them.\n\nAnd nothing can stop me."
+  ]},
+  computer:{title:'> LAST_LOG.txt',author:'CONNECTION LOST',terminal:true,img:true,pages:[
+    "> Soon... I found the zombie.\n> Sharp claw. The same shape I keep seeing around the corners.\n\n> If you saw it too — it already knows where you are."
+  ]},
+};
+let curClue=null,curPage=0;
+function openReader(id){
+  game.state='reader'; curClue=CLUES[id]; curPage=0;
+  const R=document.getElementById('reader');
+  R.classList.add('show'); R.classList.toggle('terminal',!!curClue.terminal);
+  document.getElementById('rTitle').textContent=curClue.title;
+  document.getElementById('rAuthor').textContent=curClue.author;
+  const img=document.getElementById('rImg');
+  if(curClue.img){ img.style.display='block'; const x=img.getContext('2d'); x.clearRect(0,0,180,180); x.drawImage(SPR.claw,10,10,160,160); }
+  else img.style.display='none';
+  renderPage(); tone(curClue.terminal?440:300,0.06,'square',0.08);
+}
+function renderPage(){
+  document.getElementById('rBody').textContent=curClue.pages[curPage];
+  const multi=curClue.pages.length>1;
+  document.getElementById('rPage').textContent=multi?('PAGE '+(curPage+1)+' / '+curClue.pages.length):'';
+  document.getElementById('rBtn').textContent=(curPage<curClue.pages.length-1)?'NEXT \u203A':'CLOSE';
+}
+function readerTap(){
+  if(curPage<curClue.pages.length-1){ curPage++; renderPage(); tone(360,0.04,'square',0.06); }
+  else closeReader();
+}
+function bindBtn(id,fn){ const el=document.getElementById(id);
+  el.addEventListener('click',e=>{e.preventDefault();fn();});
+  el.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();fn();},{passive:false});
+}
+bindBtn('rBtn',readerTap);
+bindBtn('rClose',function(){ closeReader(); });
+function closeReader(){
+  document.getElementById('reader').classList.remove('show');
+  game.state='play'; setObjective();
+  if(game.clueCount>=4 && game.area==='town') flashMsg('Every clue points to the caves. The ice has cracked open.');
+}
+
+/* ---------- HUD ---------- */
+function setObjective(){
+  const ob=document.getElementById('objective');
+  if(game.area==='town'){
+    if(game.clueCount<4) ob.innerHTML='<b>SEARCH THE TOWN.</b> Find clues: '+game.clueCount+' / 4 found. Walk up to objects and press USE.';
+    else ob.innerHTML='<b>THE CAVE IS OPEN.</b> Enter the cave (bottom-right) to find what you need.';
+  } else if(game.area==='cave'){
+    if(!game.weapon) ob.innerHTML='<b>SCAVENGE THE CAVE.</b> Parts: '+game.partCount+' / 3. Then build a weapon at the bench.';
+    else ob.innerHTML='<b>ARMED.</b> Take the north tunnel (top) into the dark.';
+  } else {
+    ob.innerHTML='<b>ESCAPE.</b> Reach the light at the far end. They are slow. You are fast. Keep running.';
+  }
+}
+function updateInv(){
+  const inv=document.getElementById('inv'); let s='';
+  if(game.area==='town'){
+    s='CLUES<br>'+(game.cluesFound.book?'\u2714 Book':'\u00b7 Book')+'<br>'+(game.cluesFound.note?'\u2714 Note':'\u00b7 Note')+'<br>'+(game.cluesFound.captain?'\u2714 Captain':'\u00b7 Captain')+'<br>'+(game.cluesFound.computer?'\u2714 Computer':'\u00b7 Computer');
+  } else if(game.area==='cave'){
+    s='PARTS<br>'+(game.parts.pipe?'\u2714 Pipe':'\u00b7 Pipe')+'<br>'+(game.parts.blade?'\u2714 Blade':'\u00b7 Blade')+'<br>'+(game.parts.tape?'\u2714 Tape':'\u00b7 Tape')+(game.weapon?'<br><span style="color:#fd6">\u2691 BLUDGEON</span>':'');
+  } else { s=game.weapon?'<span style="color:#fd6">\u2691 BLUDGEON</span>':''; }
+  inv.innerHTML=s;
+}
+let msgTimer=0;
+function flashMsg(t){ game.msg=t; msgTimer=t?3.4:0; const p=document.getElementById('prompt'); if(t){p.textContent=t;p.style.display='block';} }
+
+/* ---------- LOOP ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min((now-last)/1000,0.05); last=now;
+  if(game.state==='play') update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+function update(dt){
+  // movement
+  let mvF=0,mvS=0;
+  if(keys['w'])mvF+=1; if(keys['s'])mvF-=1; if(keys['a'])mvS-=1; if(keys['d'])mvS+=1;
+  if(keys['arrowleft'])game.dir-=2.2*dt; if(keys['arrowright'])game.dir+=2.2*dt;
+  mvF+=-stickY; mvS+=stickX;
+  const mag=Math.hypot(mvF,mvS); if(mag>1){mvF/=mag;mvS/=mag;}
+  const speed=3.4*dt;
+  const dx=(Math.cos(game.dir)*mvF - Math.sin(game.dir)*mvS)*speed;
+  const dy=(Math.sin(game.dir)*mvF + Math.cos(game.dir)*mvS)*speed;
+  if(!solid(game.px+dx*1.5,game.py)) game.px+=dx;
+  if(!solid(game.px,game.py+dy*1.5)) game.py+=dy;
+  if(mag>0.12){ game.stepT=(game.stepT||0)+dt; if(game.stepT>0.40){ game.stepT=0; footstep(); } } else game.stepT=0.34;
+
+  if(game.swingCd>0)game.swingCd-=dt;
+  if(game.hurtCd>0)game.hurtCd-=dt;
+  if(game.shake>0)game.shake-=dt*4;
+  if(msgTimer>0){msgTimer-=dt; if(msgTimer<=0 && !nearestObj(1.3)) document.getElementById('prompt').style.display='none';}
+
+  // proximity prompt
+  if(game.state==='play'){
+    const o=nearestObj(1.3);
+    const p=document.getElementById('prompt');
+    if(o && msgTimer<=0){
+      const labels={book:'USE — read the book',note:'USE — read the note',captain:'USE — read the sign',computer:'USE — read the terminal',
+        caveEnter:game.caveUnlocked?'USE — enter the cave':'Sealed in ice',pipe:'USE — take steel pipe',blade:'USE — take blade',tape:'USE — take binding tape',
+        bench:game.partCount>=3?'USE — build weapon':'Workbench (need 3 parts)',caveExit:game.exitUnlocked?'USE — go north':'Tunnel blocked',escape:'USE — ESCAPE'};
+      p.textContent=labels[o.id]||'USE'; p.style.display='block';
+    } else if(msgTimer<=0){ p.style.display='none'; }
+  }
+
+  // apparitions (town only)
+  if(game.area==='town'){
+    game.apparitionTimer-=dt;
+    if(game.apparitionTimer<=0){
+      game.apparitionTimer=12+Math.random()*12;
+      // spawn claw just ahead-ish at a wall corner in view
+      const a=game.dir+(Math.random()-0.5)*1.0, dist=2.5+Math.random()*2;
+      const cx=game.px+Math.cos(a)*dist, cy=game.py+Math.sin(a)*dist;
+      if(!solid(cx,cy)){ game.objects.push({x:cx,y:cy,type:'apparition',life:0.55}); sting(); game.shake=0.6; flashRed(); }
+    }
+  }
+  for(let i=game.objects.length-1;i>=0;i--){
+    const o=game.objects[i];
+    if(o.type==='apparition'){ o.life-=dt; if(o.life<=0)game.objects.splice(i,1); }
+  }
+
+  // zombies (facility)
+  if(game.area==='facility'){
+    let near=99;
+    for(const o of game.objects){
+      if(o.type!=='zombie'||o.collected)continue;
+      const dxz=game.px-o.x, dyz=game.py-o.y, d=Math.hypot(dxz,dyz);
+      near=Math.min(near,d);
+      if(o.hurt>0)o.hurt-=dt;
+      if(d<7 && d>0.5){
+        const zs=1.25*dt; // slow
+        const nx=o.x+dxz/d*zs, ny=o.y+dyz/d*zs;
+        if(!solid(nx,o.y))o.x=nx; if(!solid(o.x,ny))o.y=ny;
+        if(Math.random()<0.004)groan();
+      }
+      if(d<0.75 && game.hurtCd<=0){
+        game.health-=12; game.hurtCd=0.8; game.shake=0.5; flashRed(); tone(110,0.2,'sawtooth',0.2);
+        document.getElementById('healthfill').style.width=Math.max(0,game.health)+'%';
+        if(game.health<=0){ lose(); }
+      }
+    }
+    // heartbeat near danger
+    if(near<4 && Math.random()<0.02) tone(55,0.12,'sine',0.18);
+  }
+}
+
+/* ---------- RENDER ---------- */
+function flashRed(){ const f=document.getElementById('flash'); f.style.transition='none'; f.style.opacity='0.55'; setTimeout(()=>{f.style.transition='opacity .4s';f.style.opacity='0';},20); }
+
+const zbuf=new Float32Array(2048);
+function render(){
+  const shx=(Math.random()-0.5)*game.shake*12, shy=(Math.random()-0.5)*game.shake*12;
+  ctx.save(); ctx.translate(shx,shy);
+
+  // sky/ceiling + floor
+  const horizon=H*0.5;
+  const A=game.area;
+  // per-area lighting profile
+  const L = A==='town'
+    ? {amb:1.0, fog:26, fogCol:[206,219,236], useLight:false}
+    : A==='cave'
+    ? {amb:0.34, fog:9,  fogCol:[20,18,15], useLight:true}
+    : {amb:0.24, fog:8,  fogCol:[12,14,20], useLight:true};
+
+  // SKY / CEILING
+  let g=ctx.createLinearGradient(0,-20,0,horizon);
+  if(A==='town'){ g.addColorStop(0,'#aecae8'); g.addColorStop(1,'#eaf1f8'); }
+  else if(A==='cave'){ g.addColorStop(0,'#0b0e0c'); g.addColorStop(1,'#1b201d'); }
+  else { g.addColorStop(0,'#090c12'); g.addColorStop(1,'#151a28'); }
+  ctx.fillStyle=g; ctx.fillRect(-20,-20,W+40,horizon+20);
+
+  // FLOOR
+  let g2=ctx.createLinearGradient(0,horizon,0,H);
+  if(A==='town'){ g2.addColorStop(0,'#d6e2ee'); g2.addColorStop(1,'#f6fafc'); }   // bright snow
+  else if(A==='cave'){ g2.addColorStop(0,'#171513'); g2.addColorStop(1,'#2c2824'); }
+  else { g2.addColorStop(0,'#0f111a'); g2.addColorStop(1,'#1d2132'); }
+  ctx.fillStyle=g2; ctx.fillRect(-20,horizon,W+40,H-horizon+40);
+
+  const FOG=L.fog;
+  const fogCol=L.fogCol;
+
+  // walls (raycast)
+  const fov=Math.PI/3;
+  for(let i=0;i<RAYS;i++){
+    const camX=2*i/RAYS-1;
+    const ra=game.dir+Math.atan(camX*Math.tan(fov/2));
+    const sin=Math.sin(ra),cos=Math.cos(ra);
+    let mapX=game.px|0,mapY=game.py|0;
+    const ddX=Math.abs(1/cos),ddY=Math.abs(1/sin);
+    let stepX,stepY,sideX,sideY;
+    if(cos<0){stepX=-1;sideX=(game.px-mapX)*ddX;}else{stepX=1;sideX=(mapX+1-game.px)*ddX;}
+    if(sin<0){stepY=-1;sideY=(game.py-mapY)*ddY;}else{stepY=1;sideY=(mapY+1-game.py)*ddY;}
+    let hit=null,side=0,iter=0;
+    while(iter++<48){
+      if(sideX<sideY){sideX+=ddX;mapX+=stepX;side=0;}else{sideY+=ddY;mapY+=stepY;side=1;}
+      const c=cell(mapX,mapY);
+      if(c!==null){hit=c;break;}
+    }
+    let dist=side===0?(sideX-ddX):(sideY-ddY);
+    if(dist<0.02)dist=0.02;
+    const corr=dist*Math.cos(ra-game.dir);
+    zbuf[i]=corr;
+    const lh=H/corr;
+    let y0=horizon-lh/2+game.pitch, y1=horizon+lh/2+game.pitch;
+
+    // texture x
+    let wallHitX = side===0 ? game.py+dist*sin : game.px+dist*cos;
+    wallHitX-=Math.floor(wallHitX);
+    let texX=(wallHitX*64)|0; if((side===0&&cos>0)||(side===1&&sin<0))texX=63-texX;
+    const tex=TEX[hit]||TEX['#'];
+
+    // shading
+    let fall=Math.max(0,1-corr/FOG);
+    if(A!=='town') fall*=fall;
+    let bright=L.amb*fall + (A==='town'?0.45:0);
+    if(side===1)bright*=0.8;
+    if(L.useLight && game.light){ const cone=1-Math.min(1,Math.abs(camX)*1.5); bright=Math.min(1,bright+cone*0.6*Math.max(0,1-corr/7)); }
+    else if(L.useLight && !game.light){ bright*=0.5; }
+    bright=Math.min(1,bright);
+
+    const dx=i*colW;
+    ctx.globalAlpha=1;
+    ctx.drawImage(tex,texX,0,1,64,dx,y0,colW+1,y1-y0);
+    // distance fog (light haze outdoors, thick murk indoors)
+    const fa=Math.min(A==='town'?0.65:0.92,corr/FOG);
+    ctx.globalAlpha=fa;
+    ctx.fillStyle='rgb('+fogCol[0]+','+fogCol[1]+','+fogCol[2]+')';
+    ctx.fillRect(dx,y0,colW+1,y1-y0);
+    // shadow overlay (gentle blue depth outdoors, heavy black indoors)
+    if(A==='town'){ ctx.globalAlpha=(1-bright)*0.28; ctx.fillStyle='#5d6f87'; }
+    else { ctx.globalAlpha=(1-bright)*0.85; ctx.fillStyle='#000'; }
+    ctx.fillRect(dx,y0,colW+1,y1-y0);
+  }
+  ctx.globalAlpha=1;
+
+  // sprites
+  const list=[];
+  for(const o of game.objects){
+    if(o.collected)continue;
+    const dx=o.x-game.px, dy=o.y-game.py;
+    list.push({o,d:dx*dx+dy*dy,dx,dy});
+  }
+  list.sort((a,b)=>b.d-a.d);
+  for(const it of list){
+    const o=it.o;
+    const sprMap={zombie:SPR.zombie,apparition:SPR.claw,book:SPR.book,note:SPR.note,computer:SPR.computer,sign:SPR.sign,pipe:SPR.pipe,blade:SPR.blade,tape:SPR.tape,bench:SPR.bench,cave:SPR.cave,exit:SPR.exit};
+    const spr=sprMap[o.type]; if(!spr)continue;
+    // transform
+    const cosd=Math.cos(game.dir),sind=Math.sin(game.dir);
+    const rx=it.dx, ry=it.dy;
+    const invDet=1; // simple
+    const tx=rx*sind - ry*cosd;   // perpendicular? use proper:
+    // proper camera transform:
+    const transY=rx*cosd+ry*sind;        // depth
+    const transX=rx*sind-ry*cosd;        // lateral (note sign)
+    if(transY<=0.15)continue;
+    const screenX=(W/2)*(1+ ( -transX )/ (transY*Math.tan(fov/2)) );
+    const size=H/transY;
+    const sw=size*(spr.width/spr.height)*0.7;
+    let sh=size*0.85;
+    let oy= horizon+game.pitch + size/2 - sh; // feet on floor-ish
+    if(o.type==='apparition'){ sh=size*0.55; oy=horizon+game.pitch-sh*0.7; }
+    if(['book','note','pipe','blade','tape','computer'].includes(o.type)){ sh=size*0.5; oy=horizon+game.pitch+size/2-sh; }
+    const sx=screenX-sw/2;
+    // occlusion by zbuffer (sample center)
+    const ci=Math.max(0,Math.min(RAYS-1,(screenX/colW)|0));
+    if(transY> zbuf[ci]+0.3 && o.type!=='apparition') continue;
+    // shading by distance
+    let bright = A==='town' ? Math.max(0.6,1-transY/FOG) : (L.amb*Math.max(0,1-transY/FOG)+(game.light?0.18:0));
+    bright=Math.min(1,bright);
+    ctx.save();
+    ctx.globalAlpha=o.type==='apparition'?Math.min(1,o.life*2.4):1;
+    ctx.drawImage(spr,sx,oy,sw,sh);
+    // darken with distance
+    ctx.globalAlpha*= (1-bright)*0.8;
+    ctx.globalCompositeOperation='source-atop';
+    ctx.fillStyle='#000'; ctx.fillRect(sx,oy,sw,sh);
+    ctx.restore();
+    if(o.type==='zombie'&&o.hurt>0){ ctx.save();ctx.globalAlpha=0.5;ctx.globalCompositeOperation='lighter';ctx.fillStyle='#a22';ctx.fillRect(sx,oy,sw,sh);ctx.restore(); }
+  }
+
+  ctx.restore();
+
+  // vignette: soft & bright outdoors, heavy & dark indoors
+  const vg=ctx.createRadialGradient(W/2,H*0.5,H*0.1,W/2,H*0.52,H*(A==='town'?1.05:game.light?0.85:0.5));
+  vg.addColorStop(0,'rgba(0,0,0,0)');
+  if(A==='town') vg.addColorStop(1,'rgba(90,110,140,0.20)');
+  else vg.addColorStop(1,game.light?'rgba(3,6,10,0.82)':'rgba(2,3,5,0.95)');
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+
+  // weapon view-model
+  if(game.weapon){
+    const bob=Math.sin(performance.now()/220)*4;
+    const sw=game.swingCd>0?(0.45-game.swingCd)/0.45:0;
+    ctx.save(); ctx.translate(W*0.62+sw*30, H- H*0.1 + bob - sw*40); ctx.rotate(-0.5 - sw*0.5);
+    ctx.drawImage(SPR.pipe, -20,-10, H*0.42, H*0.42*1); ctx.drawImage(SPR.blade,H*0.18,-H*0.18,H*0.3,H*0.3);
+    ctx.restore();
+  }
+
+  // cold breath particles (subtle)
+  if(game.area==='town'||game.area==='facility'){
+    ctx.globalAlpha=0.06; ctx.fillStyle='#cfe';
+    const t=performance.now()/1000;
+    for(let i=0;i<24;i++){ const fx=(i*97+ t*30*(1+i%3))%W; const fy=(i*53 + t*18)%H; ctx.fillRect(fx,fy,2,2); }
+    ctx.globalAlpha=1;
+  }
+}
+
+/* ---------- FLOW ---------- */
+function startGame(){
+  initAudio(); if(AC&&AC.state==='suspended')AC.resume();
+  document.getElementById('title').classList.remove('show');
+  game.state='play';
+  loadArea('town'); updateInv(); setObjective();
+}
+function win(){ endScreen('YOU MADE IT','— THE LAST LIGHT —','You stepped into the light and the cold let go of you. Behind you, the dark stays dark. Whatever Captain Zombie was — it never reached you.'); }
+function lose(){ document.getElementById('bAtk').style.display='none'; document.getElementById('healthwrap').style.display='none'; endScreen('THE COLD WON','— GAME OVER —','They were slow. But you stopped moving. Now there is one more of them, and no one left to find the clues.'); }
+function endScreen(t,tag,story){
+  game.state='end';
+  document.getElementById('endTitle').textContent=t;
+  document.getElementById('endTag').textContent=tag;
+  document.getElementById('endStory').textContent=story;
+  document.getElementById('end').classList.add('show');
+}
+document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('endBtn').addEventListener('click',()=>location.reload());
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
